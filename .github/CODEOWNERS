@@ -1,0 +1,22 @@
+# CODEOWNERS — owners are automatically requested for review on owned paths.
+
+# Default owner
+* @donny-devops
+
+# CI/CD and repository policy
+.github/ @donny-devops
+.github/workflows/ @donny-devops
+.github/dependabot.yml @donny-devops
+
+# Control plane, policy config, and orchestration definitions
+leaf_core/ @donny-devops
+agents/ @donny-devops
+config/ @donny-devops
+n8n/ @donny-devops
+make/ @donny-devops
+
+# Security-sensitive docs and governance
+SECURITY.md @donny-devops
+CONTRIBUTING.md @donny-devops
+README.md @donny-devops
+docs/safeguards.md @donny-devops

@@ -1,0 +1,9 @@
+budget:
+  daily_token_cap: 60000
+verifier:
+  inconclusive_is_fail: true
+  require_distinct_maker_checker: true
+loops:
+  dependency-sweeper:
+    level: L1
+    cooldown_minutes: 60

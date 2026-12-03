@@ -1,0 +1,540 @@
+{
+  "name": "LEAF Loop — dependency-sweeper",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "leaf-loop",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "n1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1000, 300]
+    },
+    {
+      "parameters": {},
+      "id": "n2",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-1000, 520]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "route-resume",
+                    "leftValue": "={{ $json.body ? $json.body.gate_token : '' }}",
+                    "rightValue": "",
+                    "operator": { "type": "string", "operation": "notEmpty", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "resume"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "n3",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-780, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/loops/dependency-sweeper/gate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ stage: 'triage', idempotency_key: $execution.id + '-gate-triage' }) }}",
+        "options": {}
+      },
+      "id": "n4",
+      "name": "Gate Triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-540, 520]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "triage-proceed",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "proceed",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proceed"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "n5",
+      "name": "Triage Gate Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-320, 520]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_AGENTS_URL }}/triage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {}
+      },
+      "id": "n6",
+      "name": "Triage Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-80, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/budget/debit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ loop: 'dependency-sweeper', tokens: $('Triage Agent').item.json.est_tokens_triage, idempotency_key: $execution.id + '-debit-triage' }) }}",
+        "options": {}
+      },
+      "id": "n7",
+      "name": "Debit Triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [160, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/loops/dependency-sweeper/gate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ stage: 'execute', idempotency_key: $execution.id + '-gate-execute' }) }}",
+        "options": {}
+      },
+      "id": "n8",
+      "name": "Gate Execute",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [400, 440]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "exec-proceed",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "proceed",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proceed"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "exec-approval",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "require_approval",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "require_approval"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "n9",
+      "name": "Execute Gate Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [640, 440]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pending-msg",
+              "name": "status",
+              "value": "awaiting_approval",
+              "type": "string"
+            },
+            {
+              "id": "pending-token",
+              "name": "gate_token",
+              "value": "={{ $json.gate_token }}",
+              "type": "string"
+            },
+            {
+              "id": "pending-hint",
+              "name": "hint",
+              "value": "Human approval required. Approve with: ./scripts/demo.sh approve",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n10",
+      "name": "Awaiting Approval (end)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 640]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/loops/dependency-sweeper/gate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ stage: 'execute', idempotency_key: $execution.id + '-gate-execute-resume' }) }}",
+        "options": {}
+      },
+      "id": "n11",
+      "name": "Gate Execute Resume",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-540, 240]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "resume-proceed",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "proceed",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proceed"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "n12",
+      "name": "Resume Gate Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-300, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_AGENTS_URL }}/execute",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {}
+      },
+      "id": "n13",
+      "name": "Execute Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/budget/debit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ loop: 'dependency-sweeper', tokens: $('Execute Agent').item.json.tokens, idempotency_key: $execution.id + '-debit-execute' }) }}",
+        "options": {}
+      },
+      "id": "n14",
+      "name": "Debit Execute",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_AGENTS_URL }}/verify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {}
+      },
+      "id": "n15",
+      "name": "Verify Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEAF_CORE_URL }}/verify/result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "Authorization", "value": "=Bearer {{ $env.LEAF_API_TOKEN }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ loop: 'dependency-sweeper', task_id: $('Verify Agent').item.json.task_id, maker_id: $('Execute Agent').item.json.maker_id, verifier_id: $('Verify Agent').item.json.verifier_id, verdict: $('Verify Agent').item.json.verdict, idempotency_key: $execution.id + '-verify' }) }}",
+        "options": {}
+      },
+      "id": "n16",
+      "name": "Record Verdict",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1620, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "verdict-pass",
+                    "leftValue": "={{ $json.effective_verdict }}",
+                    "rightValue": "pass",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pass"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "n17",
+      "name": "Verdict Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1860, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_AGENTS_URL }}/commit",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'chore(deps): LEAF-approved dependency bump' }) }}",
+        "options": {}
+      },
+      "id": "n18",
+      "name": "Commit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2100, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "done-status",
+              "name": "status",
+              "value": "committed",
+              "type": "string"
+            },
+            {
+              "id": "done-sha",
+              "name": "commit",
+              "value": "={{ $json.commit }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n19",
+      "name": "Done (end)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2340, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MOCK_AGENTS_URL }}/rollback",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}",
+        "options": {}
+      },
+      "id": "n20",
+      "name": "Rollback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2100, 420]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-status",
+              "name": "status",
+              "value": "verify_failed_rolled_back",
+              "type": "string"
+            },
+            {
+              "id": "failed-sha",
+              "name": "revert_commit",
+              "value": "={{ $json.commit }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n21",
+      "name": "Rolled Back (end)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2340, 420]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "denied-status",
+              "name": "status",
+              "value": "denied",
+              "type": "string"
+            },
+            {
+              "id": "denied-reason",
+              "name": "reason",
+              "value": "={{ $json.reason }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n22",
+      "name": "Denied (end)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 860]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Manual Trigger": { "main": [[{ "node": "Route", "type": "main", "index": 0 }]] },
+    "Route": {
+      "main": [
+        [{ "node": "Gate Execute Resume", "type": "main", "index": 0 }],
+        [{ "node": "Gate Triage", "type": "main", "index": 0 }]
+      ]
+    },
+    "Gate Triage": { "main": [[{ "node": "Triage Gate Decision", "type": "main", "index": 0 }]] },
+    "Triage Gate Decision": {
+      "main": [
+        [{ "node": "Triage Agent", "type": "main", "index": 0 }],
+        [{ "node": "Denied (end)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Triage Agent": { "main": [[{ "node": "Debit Triage", "type": "main", "index": 0 }]] },
+    "Debit Triage": { "main": [[{ "node": "Gate Execute", "type": "main", "index": 0 }]] },
+    "Gate Execute": { "main": [[{ "node": "Execute Gate Decision", "type": "main", "index": 0 }]] },
+    "Execute Gate Decision": {
+      "main": [
+        [{ "node": "Execute Agent", "type": "main", "index": 0 }],
+        [{ "node": "Awaiting Approval (end)", "type": "main", "index": 0 }],
+        [{ "node": "Denied (end)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Gate Execute Resume": { "main": [[{ "node": "Resume Gate Decision", "type": "main", "index": 0 }]] },
+    "Resume Gate Decision": {
+      "main": [
+        [{ "node": "Execute Agent", "type": "main", "index": 0 }],
+        [{ "node": "Denied (end)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Execute Agent": { "main": [[{ "node": "Debit Execute", "type": "main", "index": 0 }]] },
+    "Debit Execute": { "main": [[{ "node": "Verify Agent", "type": "main", "index": 0 }]] },
+    "Verify Agent": { "main": [[{ "node": "Record Verdict", "type": "main", "index": 0 }]] },
+    "Record Verdict": { "main": [[{ "node": "Verdict Decision", "type": "main", "index": 0 }]] },
+    "Verdict Decision": {
+      "main": [
+        [{ "node": "Commit", "type": "main", "index": 0 }],
+        [{ "node": "Rollback", "type": "main", "index": 0 }]
+      ]
+    },
+    "Commit": { "main": [[{ "node": "Done (end)", "type": "main", "index": 0 }]] },
+    "Rollback": { "main": [[{ "node": "Rolled Back (end)", "type": "main", "index": 0 }]] }
+  },
+  "settings": {},
+  "staticData": null,
+  "tags": []
+}

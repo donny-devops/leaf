@@ -1,0 +1,11 @@
+# LEAF runtime configuration — the versioned source of truth for gate policy.
+# GET /state echoes this so docs and runtime cannot drift.
+budget:
+  daily_token_cap: 60000
+verifier:
+  inconclusive_is_fail: true
+  require_distinct_maker_checker: true
+loops:
+  dependency-sweeper:
+    level: L1 # L0 observe · L1 supervised (human approves execute) · L2/L3 autonomous
+    cooldown_minutes: 60

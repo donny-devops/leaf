@@ -1,0 +1,230 @@
+{
+  "name": "LEAF Loop — dependency-sweeper",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": { "hook": 0 },
+      "metadata": { "designer": { "x": 0, "y": 300 }, "restore": { "hook": { "data": { "name": "LEAF Loop Hook" } } } }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": { "handleErrors": false },
+      "mapper": {
+        "url": "{{LEAF_CORE_URL}}/loops/dependency-sweeper/gate",
+        "method": "post",
+        "headers": [
+          { "name": "Authorization", "value": "Bearer {{LEAF_API_TOKEN}}" },
+          { "name": "Content-Type", "value": "application/json" }
+        ],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{\"stage\": \"triage\", \"idempotency_key\": \"{{execution.id}}-gate-triage\"}"
+      },
+      "metadata": { "designer": { "x": 240, "y": 300 } }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "mapper": null,
+      "metadata": { "designer": { "x": 480, "y": 300 } },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 4,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{MOCK_AGENTS_URL}}/triage",
+                "method": "post",
+                "headers": [{ "name": "Content-Type", "value": "application/json" }],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{}"
+              },
+              "metadata": { "designer": { "x": 720, "y": 120 } }
+            },
+            {
+              "id": 5,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{LEAF_CORE_URL}}/budget/debit",
+                "method": "post",
+                "headers": [
+                  { "name": "Authorization", "value": "Bearer {{LEAF_API_TOKEN}}" },
+                  { "name": "Content-Type", "value": "application/json" }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"loop\": \"dependency-sweeper\", \"tokens\": {{4.est_tokens_triage}}, \"idempotency_key\": \"{{execution.id}}-debit-triage\"}"
+              },
+              "metadata": { "designer": { "x": 960, "y": 120 } }
+            },
+            {
+              "id": 6,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{LEAF_CORE_URL}}/loops/dependency-sweeper/gate",
+                "method": "post",
+                "headers": [
+                  { "name": "Authorization", "value": "Bearer {{LEAF_API_TOKEN}}" },
+                  { "name": "Content-Type", "value": "application/json" }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"stage\": \"execute\", \"idempotency_key\": \"{{execution.id}}-gate-execute\"}"
+              },
+              "metadata": { "designer": { "x": 1200, "y": 120 } }
+            },
+            {
+              "id": 7,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{MOCK_AGENTS_URL}}/execute",
+                "method": "post",
+                "headers": [{ "name": "Content-Type", "value": "application/json" }],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{}"
+              },
+              "metadata": { "designer": { "x": 1440, "y": 120 } },
+              "filter": {
+                "name": "approved or autonomous",
+                "conditions": [[{ "a": "{{6.decision}}", "b": "proceed", "o": "text:equal" }]]
+              }
+            },
+            {
+              "id": 8,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{MOCK_AGENTS_URL}}/verify",
+                "method": "post",
+                "headers": [{ "name": "Content-Type", "value": "application/json" }],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{}"
+              },
+              "metadata": { "designer": { "x": 1680, "y": 120 } }
+            },
+            {
+              "id": 9,
+              "module": "http:ActionSendData",
+              "version": 3,
+              "parameters": { "handleErrors": false },
+              "mapper": {
+                "url": "{{LEAF_CORE_URL}}/verify/result",
+                "method": "post",
+                "headers": [
+                  { "name": "Authorization", "value": "Bearer {{LEAF_API_TOKEN}}" },
+                  { "name": "Content-Type", "value": "application/json" }
+                ],
+                "bodyType": "raw",
+                "contentType": "application/json",
+                "data": "{\"loop\": \"dependency-sweeper\", \"task_id\": \"{{8.task_id}}\", \"maker_id\": \"{{7.maker_id}}\", \"verifier_id\": \"{{8.verifier_id}}\", \"verdict\": \"{{8.verdict}}\", \"idempotency_key\": \"{{execution.id}}-verify\"}"
+              },
+              "metadata": { "designer": { "x": 1920, "y": 120 } }
+            },
+            {
+              "id": 10,
+              "module": "builtin:BasicRouter",
+              "version": 1,
+              "parameters": {},
+              "mapper": null,
+              "metadata": { "designer": { "x": 2160, "y": 120 } },
+              "routes": [
+                {
+                  "flow": [
+                    {
+                      "id": 11,
+                      "module": "http:ActionSendData",
+                      "version": 3,
+                      "parameters": { "handleErrors": false },
+                      "mapper": {
+                        "url": "{{MOCK_AGENTS_URL}}/commit",
+                        "method": "post",
+                        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+                        "bodyType": "raw",
+                        "contentType": "application/json",
+                        "data": "{\"message\": \"chore(deps): LEAF-approved dependency bump\"}"
+                      },
+                      "metadata": { "designer": { "x": 2400, "y": 0 } },
+                      "filter": {
+                        "name": "pass",
+                        "conditions": [[{ "a": "{{9.effective_verdict}}", "b": "pass", "o": "text:equal" }]]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": [
+                    {
+                      "id": 12,
+                      "module": "http:ActionSendData",
+                      "version": 3,
+                      "parameters": { "handleErrors": false },
+                      "mapper": {
+                        "url": "{{MOCK_AGENTS_URL}}/rollback",
+                        "method": "post",
+                        "headers": [{ "name": "Content-Type", "value": "application/json" }],
+                        "bodyType": "raw",
+                        "contentType": "application/json",
+                        "data": "{}"
+                      },
+                      "metadata": { "designer": { "x": 2400, "y": 240 } },
+                      "filter": {
+                        "name": "fail",
+                        "conditions": [[{ "a": "{{9.effective_verdict}}", "b": "fail", "o": "text:equal" }]]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "filter": {
+            "name": "gate allows triage",
+            "conditions": [[{ "a": "{{2.decision}}", "b": "proceed", "o": "text:equal" }]]
+          }
+        },
+        {
+          "flow": [
+            {
+              "id": 13,
+              "module": "builtin:Ignore",
+              "version": 1,
+              "parameters": {},
+              "mapper": null,
+              "metadata": { "designer": { "x": 720, "y": 480 }, "note": "denied — gate said no; audit written by leaf-core" }
+            }
+          ],
+          "filter": {
+            "name": "denied",
+            "conditions": [[{ "a": "{{2.decision}}", "b": "deny", "o": "text:equal" }]]
+          }
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": { "roundtrips": 1, "maxErrors": 3, "autoCommit": true },
+    "designer": { "orphans": [] },
+    "description": "LEAF loop on Make.com. Human approval: when the execute gate returns require_approval, the scenario stops; approve via POST {LEAF_CORE_URL}/loops/dependency-sweeper/approval, then re-trigger the webhook with {\"gate_token\": \"...\"}. Map LEAF_CORE_URL / LEAF_API_TOKEN / MOCK_AGENTS_URL as scenario variables after import."
+  }
+}

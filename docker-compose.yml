@@ -1,0 +1,58 @@
+services:
+  leaf-core:
+    build: ./leaf_core
+    environment:
+      LEAF_API_TOKEN: ${LEAF_API_TOKEN:-demo-token}
+      LEAF_CONFIG: /app/config/leaf.config.yaml
+      LEAF_DB_PATH: /data/leaf.db
+    volumes:
+      - ./config:/app/config:ro
+      - leaf-data:/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  mock-agents:
+    build: ./agents
+    environment:
+      WORKSPACE: /workspace
+      SEED_DIR: /seed
+    volumes:
+      - ./demo-workspace:/seed:ro
+      - workspace:/workspace
+    ports:
+      - "8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    environment:
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-leaf-demo-encryption-key-change-me}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      LEAF_CORE_URL: http://leaf-core:8000
+      LEAF_API_TOKEN: ${LEAF_API_TOKEN:-demo-token}
+      MOCK_AGENTS_URL: http://mock-agents:8100
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      leaf-core:
+        condition: service_healthy
+      mock-agents:
+        condition: service_healthy
+
+volumes:
+  leaf-data:
+  workspace:
+  n8n-data:

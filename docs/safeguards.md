@@ -57,11 +57,12 @@ cheapest way to watch it work.
 
 ## 7. Rollback = git revert, then cooldown
 
-- **What:** a failed verification reverts the workspace with `git revert --no-edit`
-  (history is never rewritten, nothing is force-pushed) and starts a per-loop
-  cooldown (default 60 min) that denies further gates.
-- **Enforced in:** `agents/mock_agents.py /rollback` + cooldown write in
-  `/verify/result`.
+- **What:** the executor commits its patch as *pending verification*, so a failed
+  verification always has a clean commit to revert: `git revert --no-edit HEAD`
+  (history is never rewritten, nothing is force-pushed). The fail also starts a
+  per-loop cooldown (default 60 min) that denies further gates.
+- **Enforced in:** `agents/mock_agents.py` (`/execute` apply-commit, `/rollback`
+  revert) + cooldown write in `/verify/result`.
 - **Watch it:** `./scripts/demo.sh reject` — revert commit on top, next gate denied.
 
 ## 8. Secrets hygiene

@@ -114,6 +114,10 @@ def execute(ref: TaskRef) -> dict:
         if t["task_id"] == task["task_id"]:
             t["status"] = "executed"
     save_queue(queue)
+    # The maker commits its own work as *pending verification* — this gives the
+    # rollback path a clean commit to `git revert` if the checker fails it.
+    git("add", "-A")
+    git("commit", "-q", "-m", f"chore(deps): apply {task['task_id']} (pending verification)")
     return {
         "task_id": task["task_id"],
         "maker_id": MAKER_ID,
@@ -146,8 +150,9 @@ def verify(ref: TaskRef) -> dict:
 
 @app.post("/commit")
 def commit(req: CommitRequest) -> dict:
-    git("add", "-A")
-    result = git("commit", "-q", "-m", req.message)
+    # The apply commit already exists (made by /execute); approval is recorded
+    # as an empty marker commit so the history reads apply → approve.
+    result = git("commit", "-q", "--allow-empty", "-m", req.message)
     if result.returncode != 0:
         return {"committed": False, "reason": result.stderr.strip() or "nothing to commit"}
     sha = git("rev-parse", "--short", "HEAD").stdout.strip()

@@ -100,13 +100,17 @@ case "$cmd" in
       [ "$ok" = "False" ] && break
       sleep 1
     done
-    echo ">> gate check with exhausted budget (expect deny):"
+    echo ">> gate check with exhausted budget (expect deny — reason names whichever safeguard trips first):"
     api POST "/loops/$LOOP/gate" "{\"stage\": \"triage\", \"idempotency_key\": \"runaway-gate-$(date +%s)\"}" | python -m json.tool
     echo ">> NOTE: budget is now spent for today. Run './scripts/demo.sh reset' to restore the demo."
     ;;
   kill)
     api POST /kill | python -m json.tool
-    echo ">> kill switch engaged — every gate now denies. Try './scripts/demo.sh happy', then './scripts/demo.sh resume'."
+    echo ">> firing loop under the kill switch (expect an immediate gate deny)..."
+    fire '{}'
+    sleep 5
+    api GET "/audit?tail=3" | python -c "import sys, json; [print('  ', e['event'], '->', e['detail']) for e in json.load(sys.stdin)['entries']]"
+    echo ">> thaw with: ./scripts/demo.sh resume"
     ;;
   resume)
     api POST /resume | python -m json.tool

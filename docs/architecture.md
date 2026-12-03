@@ -33,13 +33,16 @@ substrates.
    (`POST /loops/{loop}/approval`), which mints a **one-shot grant**; re-firing the
    webhook with the `gate_token` re-enters at the execute gate, where the grant is
    consumed. At L2+ this gate returns `proceed` immediately.
-6. **Execute agent.** Applies the patch in the workspace and reports its token cost,
-   which is debited.
+6. **Execute agent.** Applies the patch in the workspace and commits it as *pending
+   verification* (the maker owns a commit), then reports its token cost, which is
+   debited.
 7. **Verify agent.** An identity distinct from the maker checks the result.
 8. **Record verdict.** `POST /verify/result` enforces the contract (maker ≠ checker,
    inconclusive ⇒ fail). A fail sets a per-loop cooldown.
-9. **Commit or rollback.** Pass ⇒ `git commit`. Fail ⇒ `git revert --no-edit HEAD`
-   (never force-push) and the cooldown blocks further gates until it expires.
+9. **Commit or rollback.** Pass ⇒ an approval marker commit (`--allow-empty`), so the
+   history reads *apply → approve*. Fail ⇒ `git revert --no-edit HEAD` reverts the
+   unverified apply commit (never force-push) and the cooldown blocks further gates
+   until it expires.
 
 Every arrow above writes to the audit log inside `leaf-core`.
 

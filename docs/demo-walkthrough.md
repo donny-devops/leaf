@@ -41,8 +41,9 @@ node. Nothing has touched the workspace.
 # >> approving gate 3f9a... as you
 # >> resuming loop via webhook
 # >> workspace git log:
-# abc1234 chore(deps): LEAF-approved dependency bump
-# def5678 chore: seed demo workspace
+# b2c3d4e chore(deps): LEAF-approved dependency bump
+# a1b2c3d chore(deps): apply dep-001 (pending verification)
+# 9z8y7x6 chore: seed demo workspace
 # >> audit tail: gate → debit → gate(require_approval) → approval → gate(proceed) → debit → verify(pass)
 ```
 
@@ -59,8 +60,9 @@ The next queued task is sabotaged (its "patch" writes a broken version).
 # >> firing loop (next queued task is sabotaged — verification must fail)
 # >> approving gate 7c2e... (human approves; verifier still gets the last word)
 # >> workspace git log (expect a revert commit on top):
-# 9f8e7d6 Revert "chore(deps): LEAF-approved dependency bump"
-# abc1234 chore(deps): LEAF-approved dependency bump
+# 9f8e7d6 Revert "chore(deps): apply dep-002 (pending verification)"
+# 8e7d6c5 chore(deps): apply dep-002 (pending verification)
+# b2c3d4e chore(deps): LEAF-approved dependency bump
 # >> gate check after failure (expect deny: cooldown):
 # { "decision": "deny", "reason": "cooldown active until ..." }
 ```
@@ -73,7 +75,8 @@ verifier still caught the bad patch, reverted it, and froze the loop for 60 minu
 ```bash
 ./scripts/demo.sh kill
 # { "killed": true }
-./scripts/demo.sh happy     # gate denies immediately: "kill switch engaged"
+# >> firing loop under the kill switch (expect an immediate gate deny)...
+#    gate -> {'stage': 'triage', 'decision': 'deny', 'reason': 'kill switch engaged'}
 ./scripts/demo.sh resume    # thaw
 ```
 

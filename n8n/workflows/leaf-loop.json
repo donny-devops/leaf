@@ -12,7 +12,8 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-1000, 300]
+      "position": [-1000, 300],
+      "webhookId": "a1b2c3d4-0000-4000-8000-6c6561666c6f"
     },
     {
       "parameters": {},

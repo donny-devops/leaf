@@ -4,9 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 LEAF_CORE="${LEAF_CORE:-http://localhost:8000}"
-N8N_HOOK="${N8N_HOOK:-http://localhost:5678/webhook/leaf-loop}"
 TOKEN="${LEAF_API_TOKEN:-demo-token}"
 LOOP="dependency-sweeper"
+
+# Resolve the production webhook URL from n8n's registration table — the
+# registered path shape varies by activation path/version, so read it live.
+_HOOK_CACHE=""
+webhook_url() {
+  if [ -n "${N8N_HOOK:-}" ]; then echo "$N8N_HOOK"; return; fi
+  if [ -z "$_HOOK_CACHE" ]; then
+    local p
+    p=$(MSYS2_ARG_CONV_EXCL="*" docker compose exec -T n8n node -e \
+      "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/home/node/.n8n/database.sqlite',{readOnly:true});const r=db.prepare(\"SELECT webhookPath FROM webhook_entity WHERE node='Webhook' LIMIT 1\").get();console.log(r?r.webhookPath:'')" \
+      2>/dev/null | tr -d '[:space:]')
+    [ -n "$p" ] || { echo "!! no registered webhook found — run ./scripts/seed.sh first" >&2; return 1; }
+    _HOOK_CACHE="http://localhost:5678/webhook/$p"
+  fi
+  echo "$_HOOK_CACHE"
+}
 
 api() {
   local method="$1" path="$2" data="${3:-}"
@@ -19,7 +34,7 @@ api() {
 
 jget() { python -c "import sys, json; d = json.load(sys.stdin); print($1)"; }
 
-fire() { curl -sf -X POST "$N8N_HOOK" -H 'content-type: application/json' -d "$1" >/dev/null; }
+fire() { curl -sf -X POST "$(webhook_url)" -H 'content-type: application/json' -d "$1" >/dev/null; }
 
 pending_token() {
   api GET /state | python -c "import sys, json; g = json.load(sys.stdin)['pending_gates']; print(g[-1]['gate_token'] if g else '')"
@@ -36,7 +51,7 @@ wait_pending_gate() {
 }
 
 audit_tail() { api GET "/audit?tail=${1:-10}" | python -m json.tool; }
-workspace_log() { docker compose exec -T mock-agents git -C /workspace log --oneline | head -6; }
+workspace_log() { MSYS2_ARG_CONV_EXCL="*" docker compose exec -T mock-agents git -C /workspace log --oneline | head -6; }
 
 cmd="${1:-help}"
 case "$cmd" in

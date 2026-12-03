@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# LEAF demo driver — runs the four safeguard scenarios against the live stack.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+LEAF_CORE="${LEAF_CORE:-http://localhost:8000}"
+N8N_HOOK="${N8N_HOOK:-http://localhost:5678/webhook/leaf-loop}"
+TOKEN="${LEAF_API_TOKEN:-demo-token}"
+LOOP="dependency-sweeper"
+
+api() {
+  local method="$1" path="$2" data="${3:-}"
+  if [ -n "$data" ]; then
+    curl -sf -X "$method" "$LEAF_CORE$path" -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d "$data"
+  else
+    curl -sf -X "$method" "$LEAF_CORE$path" -H "Authorization: Bearer $TOKEN"
+  fi
+}
+
+jget() { python -c "import sys, json; d = json.load(sys.stdin); print($1)"; }
+
+fire() { curl -sf -X POST "$N8N_HOOK" -H 'content-type: application/json' -d "$1" >/dev/null; }
+
+pending_token() {
+  api GET /state | python -c "import sys, json; g = json.load(sys.stdin)['pending_gates']; print(g[-1]['gate_token'] if g else '')"
+}
+
+wait_pending_gate() {
+  local token=""
+  for _ in $(seq 1 30); do
+    token=$(pending_token)
+    [ -n "$token" ] && { echo "$token"; return 0; }
+    sleep 2
+  done
+  return 1
+}
+
+audit_tail() { api GET "/audit?tail=${1:-10}" | python -m json.tool; }
+workspace_log() { docker compose exec -T mock-agents git -C /workspace log --oneline | head -6; }
+
+cmd="${1:-help}"
+case "$cmd" in
+  happy)
+    echo ">> firing loop webhook"
+    fire '{}'
+    echo ">> waiting for the human approval gate..."
+    token=$(wait_pending_gate) || { echo "!! no approval gate appeared — is the workflow seeded and active?"; exit 1; }
+    echo ">> loop is PAUSED at the human gate"
+    echo ">> gate_token=$token"
+    echo ">> approve with: ./scripts/demo.sh approve"
+    ;;
+  approve)
+    token=$(pending_token)
+    [ -n "$token" ] || { echo "!! no pending gate"; exit 1; }
+    echo ">> approving gate $token as ${USER:-human}"
+    api POST "/loops/$LOOP/approval" "{\"gate_token\": \"$token\", \"approved\": true, \"approver\": \"${USER:-human}\"}" | python -m json.tool
+    echo ">> resuming loop via webhook"
+    fire "{\"gate_token\": \"$token\"}"
+    sleep 8
+    echo ">> workspace git log:"
+    workspace_log
+    echo ">> audit tail:"
+    audit_tail 8
+    ;;
+  reject)
+    echo ">> firing loop (next queued task is sabotaged — verification must fail)"
+    fire '{}'
+    token=$(wait_pending_gate) || { echo "!! no approval gate appeared"; exit 1; }
+    echo ">> approving gate $token (human approves; verifier still gets the last word)"
+    api POST "/loops/$LOOP/approval" "{\"gate_token\": \"$token\", \"approved\": true, \"approver\": \"${USER:-human}\"}" >/dev/null
+    fire "{\"gate_token\": \"$token\"}"
+    sleep 8
+    echo ">> workspace git log (expect a revert commit on top):"
+    workspace_log
+    echo ">> gate check after failure (expect deny: cooldown):"
+    api POST "/loops/$LOOP/gate" "{\"stage\": \"triage\", \"idempotency_key\": \"reject-gate-$(date +%s)\"}" | python -m json.tool
+    ;;
+  runaway)
+    echo ">> simulating a runaway loop: 5000 tokens per step against the 60000/day cap"
+    for i in $(seq 1 20); do
+      resp=$(api POST /budget/debit "{\"loop\": \"$LOOP\", \"tokens\": 5000, \"idempotency_key\": \"runaway-$i-$(date +%s)\"}")
+      ok=$(echo "$resp" | jget "d['ok']")
+      remaining=$(echo "$resp" | jget "d['remaining']")
+      echo "   step $i: ok=$ok remaining=$remaining"
+      [ "$ok" = "False" ] && break
+      sleep 1
+    done
+    echo ">> gate check with exhausted budget (expect deny):"
+    api POST "/loops/$LOOP/gate" "{\"stage\": \"triage\", \"idempotency_key\": \"runaway-gate-$(date +%s)\"}" | python -m json.tool
+    echo ">> NOTE: budget is now spent for today. Run './scripts/demo.sh reset' to restore the demo."
+    ;;
+  kill)
+    api POST /kill | python -m json.tool
+    echo ">> kill switch engaged — every gate now denies. Try './scripts/demo.sh happy', then './scripts/demo.sh resume'."
+    ;;
+  resume)
+    api POST /resume | python -m json.tool
+    ;;
+  state)
+    api GET /state | python -m json.tool
+    ;;
+  logs)
+    audit_tail "${2:-20}"
+    ;;
+  reset)
+    echo ">> wiping demo volumes and rebuilding from scratch"
+    docker compose down -v
+    ./scripts/up.sh
+    ./scripts/seed.sh
+    echo ">> demo reset complete"
+    ;;
+  down)
+    docker compose down
+    ;;
+  *)
+    echo "usage: $0 {happy|approve|reject|runaway|kill|resume|state|logs|reset|down}"
+    exit 1
+    ;;
+esac

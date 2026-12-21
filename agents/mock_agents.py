@@ -27,8 +27,18 @@ VERIFIER_ID = "verifier-b"
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["git", "-C", str(WORKSPACE), "-c", "user.name=leaf-demo", "-c", "user.email=demo@leaf.local", *args],
+    # argv list, no shell: task fields and commit messages are never interpreted
+    return subprocess.run(  # noqa: S603
+        [  # noqa: S607 - git from PATH inside the container image
+            "git",
+            "-C",
+            str(WORKSPACE),
+            "-c",
+            "user.name=leaf-demo",
+            "-c",
+            "user.email=demo@leaf.local",
+            *args,
+        ],
         capture_output=True,
         text=True,
     )

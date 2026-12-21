@@ -87,6 +87,23 @@ Watch the workflow pause and resume in the n8n UI at `http://localhost:5678`, an
 inspect enforcement evidence any time with `./scripts/demo.sh state` and
 `./scripts/demo.sh logs`. [Step-by-step walkthrough →](docs/demo-walkthrough.md)
 
+## Development
+
+Run the same checks CI runs (Python 3.12):
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r leaf_core/requirements.txt pytest httpx ruff
+python -m pytest leaf_core -q        # every safeguard has a test
+ruff check leaf_core agents          # lint (config in pyproject.toml)
+docker compose config -q             # compose file is valid
+```
+
+`leaf-core` refuses every authenticated request when `LEAF_API_TOKEN` is unset
+(fail closed). The compose file sets it to `demo-token` unless you override it in `.env`.
+Both service images run as a non-root user; if you have volumes from an older build,
+run `./scripts/demo.sh reset` once so `/data` and `/workspace` get the new ownership.
+
 ## Make.com
 
 [`make/leaf-scenario.blueprint.json`](make/leaf-scenario.blueprint.json) implements the
@@ -113,8 +130,8 @@ docs/              problem · architecture · safeguards · walkthrough
 
 - Demo agents are **mocks**: no LLM calls. Replace `/triage` `/execute` `/verify` with
   real agent services and the platform is unchanged — that's the point of the design.
-- Auth is a single demo bearer token. Put a real identity layer in front before any
-  non-local use.
+- Auth is a single bearer token (`LEAF_API_TOKEN`, compared in constant time, fail
+  closed when unset). Put a real identity layer in front before any non-local use.
 - L3 (full autonomy with per-category grants) is modeled in policy but the demo loop
   runs at L1 — the interesting human-in-the-loop case.
 

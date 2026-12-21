@@ -33,7 +33,7 @@ services:
       retries: 12
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:3.4.2  # pinned; Dependabot (docker-compose) proposes bumps
     environment:
       N8N_SECURE_COOKIE: "false"
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-leaf-demo-encryption-key-change-me}

@@ -5,9 +5,13 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-_LOCK = threading.Lock()
+# One shared connection is used from FastAPI's worker threads, so *every*
+# statement (reads included) is serialized behind this re-entrant lock.
+# Endpoints that check-then-act (budget debit, gates, approvals) hold it for
+# the whole request via `serialized()` so concurrent requests cannot interleave.
+_LOCK = threading.RLock()
 _CONN: sqlite3.Connection | None = None
 
 SCHEMA = """
@@ -50,7 +54,7 @@ CREATE TABLE IF NOT EXISTS kv (
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def day_str(now: datetime) -> str:
@@ -71,10 +75,16 @@ def init(db_path: str | None = None) -> None:
             _CONN.executescript(SCHEMA)
 
 
+def serialized() -> threading.RLock:
+    """Return the store lock, for holding across a multi-statement operation."""
+    return _LOCK
+
+
 def conn() -> sqlite3.Connection:
     if _CONN is None:
         init()
-    assert _CONN is not None
+    if _CONN is None:
+        raise RuntimeError("leaf-core store failed to initialise")
     return _CONN
 
 
@@ -87,9 +97,10 @@ def audit(loop: str, event: str, detail: dict) -> None:
 
 
 def list_audit(tail: int) -> list[dict]:
-    rows = conn().execute(
-        "SELECT ts, loop, event, detail FROM audit ORDER BY id DESC LIMIT ?", (tail,)
-    ).fetchall()
+    with _LOCK:
+        rows = conn().execute(
+            "SELECT ts, loop, event, detail FROM audit ORDER BY id DESC LIMIT ?", (tail,)
+        ).fetchall()
     return [
         {"ts": r["ts"], "loop": r["loop"], "event": r["event"], "detail": json.loads(r["detail"])}
         for r in reversed(rows)
@@ -97,7 +108,8 @@ def list_audit(tail: int) -> list[dict]:
 
 
 def idem_get(key: str) -> dict | None:
-    row = conn().execute("SELECT response FROM idempotency WHERE key = ?", (key,)).fetchone()
+    with _LOCK:
+        row = conn().execute("SELECT response FROM idempotency WHERE key = ?", (key,)).fetchone()
     return json.loads(row["response"]) if row else None
 
 
@@ -110,9 +122,10 @@ def idem_set(key: str, response: dict) -> None:
 
 
 def spent_today(now: datetime) -> int:
-    row = conn().execute(
-        "SELECT COALESCE(SUM(tokens), 0) AS s FROM ledger WHERE day = ?", (day_str(now),)
-    ).fetchone()
+    with _LOCK:
+        row = conn().execute(
+            "SELECT COALESCE(SUM(tokens), 0) AS s FROM ledger WHERE day = ?", (day_str(now),)
+        ).fetchone()
     return int(row["s"])
 
 
@@ -125,7 +138,8 @@ def insert_debit(loop: str, tokens: int, key: str, now: datetime) -> None:
 
 
 def kv_get(key: str) -> str | None:
-    row = conn().execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+    with _LOCK:
+        row = conn().execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else None
 
 
@@ -148,7 +162,8 @@ def create_gate(loop: str, stage: str, decision: str, reason: str, gate_token: s
 
 
 def get_gate(gate_token: str) -> dict | None:
-    row = conn().execute("SELECT * FROM gates WHERE gate_token = ?", (gate_token,)).fetchone()
+    with _LOCK:
+        row = conn().execute("SELECT * FROM gates WHERE gate_token = ?", (gate_token,)).fetchone()
     return dict(row) if row else None
 
 
@@ -161,14 +176,16 @@ def resolve_gate(gate_token: str, approved: bool, approver: str) -> None:
 
 
 def pending_gates() -> list[dict]:
-    rows = conn().execute(
-        "SELECT gate_token, loop, stage, ts FROM gates WHERE resolved = 0 ORDER BY id"
-    ).fetchall()
+    with _LOCK:
+        rows = conn().execute(
+            "SELECT gate_token, loop, stage, ts FROM gates WHERE resolved = 0 ORDER BY id"
+        ).fetchall()
     return [dict(r) for r in rows]
 
 
 def cooldowns(now: datetime) -> dict[str, str]:
-    rows = conn().execute("SELECT key, value FROM kv WHERE key LIKE 'cooldown:%'").fetchall()
+    with _LOCK:
+        rows = conn().execute("SELECT key, value FROM kv WHERE key LIKE 'cooldown:%'").fetchall()
     active = {}
     for r in rows:
         until = datetime.fromisoformat(r["value"])

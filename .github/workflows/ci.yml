@@ -74,6 +74,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate docker-compose.yml
+        env:
+          # Required by the compose file; any value works for validation.
+          N8N_ENCRYPTION_KEY: ci-placeholder-not-a-secret
         run: docker compose config -q
       - name: Validate workflow and blueprint JSON
         run: |

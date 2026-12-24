@@ -7,10 +7,14 @@ dumb. Demo-grade auth: a single bearer token from LEAF_API_TOKEN.
 """
 from __future__ import annotations
 
+import functools
+import hmac
 import os
 import uuid
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -32,9 +36,28 @@ app = FastAPI(title="leaf-core", version="0.1.0", lifespan=lifespan)
 
 
 def auth(authorization: str = Header(default="")) -> None:
-    token = os.environ.get("LEAF_API_TOKEN", "demo-token")
-    if authorization != f"Bearer {token}":
+    # Fail closed: no token configured means no request is authorized. The demo
+    # compose file supplies LEAF_API_TOKEN (default "demo-token") explicitly.
+    token = os.environ.get("LEAF_API_TOKEN", "")
+    expected = f"Bearer {token}"
+    if not token or not hmac.compare_digest(authorization.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="invalid or missing bearer token")
+
+
+def serialized[F: Callable[..., Any]](fn: F) -> F:
+    """Run a check-then-act endpoint atomically with respect to other requests.
+
+    Without this, two concurrent debits can both read the same remaining budget
+    and overspend the daily cap, two gate calls with one idempotency key can both
+    run, and one gate can be approved twice.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        with store.serialized():
+            return fn(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 class GateRequest(BaseModel):
@@ -92,6 +115,7 @@ def health() -> dict:
 
 
 @app.post("/loops/{loop}/gate", dependencies=[Depends(auth)])
+@serialized
 def gate(loop: str, req: GateRequest) -> dict:
     cached = store.idem_get(req.idempotency_key)
     if cached is not None:
@@ -124,6 +148,7 @@ def gate(loop: str, req: GateRequest) -> dict:
 
 
 @app.post("/loops/{loop}/approval", dependencies=[Depends(auth)])
+@serialized
 def approval(loop: str, req: ApprovalRequest) -> dict:
     g = store.get_gate(req.gate_token)
     if g is None or g["loop"] != loop:
@@ -155,6 +180,7 @@ def gate_status(loop: str, gate_token: str) -> dict:
 
 
 @app.post("/budget/debit", dependencies=[Depends(auth)])
+@serialized
 def debit(req: DebitRequest) -> dict:
     if req.tokens <= 0:
         raise HTTPException(status_code=400, detail="tokens must be positive")
@@ -176,6 +202,7 @@ def debit(req: DebitRequest) -> dict:
 
 
 @app.post("/verify/result", dependencies=[Depends(auth)])
+@serialized
 def verify_result(req: VerifyRequest) -> dict:
     cached = store.idem_get(req.idempotency_key)
     if cached is not None:
@@ -210,6 +237,7 @@ def verify_result(req: VerifyRequest) -> dict:
 
 
 @app.post("/kill", dependencies=[Depends(auth)])
+@serialized
 def kill() -> dict:
     store.kv_set("kill", "1")
     store.audit("system", "kill", {})
@@ -217,6 +245,7 @@ def kill() -> dict:
 
 
 @app.post("/resume", dependencies=[Depends(auth)])
+@serialized
 def resume() -> dict:
     store.kv_set("kill", "0")
     store.audit("system", "resume", {})
@@ -230,7 +259,10 @@ def state() -> dict:
     return {
         "config": {
             "daily_token_cap": CFG.daily_token_cap,
-            "loops": {name: {"level": lc.level, "cooldown_minutes": lc.cooldown_minutes} for name, lc in CFG.loops.items()},
+            "loops": {
+                name: {"level": lc.level, "cooldown_minutes": lc.cooldown_minutes}
+                for name, lc in CFG.loops.items()
+            },
             "verifier": {
                 "inconclusive_is_fail": CFG.verifier.inconclusive_is_fail,
                 "require_distinct_maker_checker": CFG.verifier.require_distinct_maker_checker,

@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Compose needs N8N_ENCRYPTION_KEY before it will parse the file.
+source scripts/ensure-key.sh
+
 docker compose up -d --build
 
 echo "waiting for leaf-core..."

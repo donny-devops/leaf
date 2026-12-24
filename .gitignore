@@ -7,3 +7,11 @@ __pycache__/
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.venv/
+venv/
+.ruff_cache/
+.mypy_cache/
+node_modules/
+*.egg-info/
+.coverage
+htmlcov/

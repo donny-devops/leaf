@@ -2,6 +2,12 @@
 # LEAF demo driver — runs the four safeguard scenarios against the live stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case "${1:-}" in
+  reset|down) ;;  # teardown needs no real key; up.sh creates one after a reset
+  *) source scripts/ensure-key.sh ;;  # compose cannot parse the file without the key
+esac
+# Compose interpolates the whole file even for `down`; any value satisfies it there.
+teardown() { N8N_ENCRYPTION_KEY="${N8N_ENCRYPTION_KEY:-unused-for-teardown}" docker compose down "$@"; }
 
 LEAF_CORE="${LEAF_CORE:-http://localhost:8000}"
 TOKEN="${LEAF_API_TOKEN:-demo-token}"
@@ -123,13 +129,13 @@ case "$cmd" in
     ;;
   reset)
     echo ">> wiping demo volumes and rebuilding from scratch"
-    docker compose down -v
+    teardown -v
     ./scripts/up.sh
     ./scripts/seed.sh
     echo ">> demo reset complete"
     ;;
   down)
-    docker compose down
+    teardown
     ;;
   *)
     echo "usage: $0 {happy|approve|reject|runaway|kill|resume|state|logs|reset|down}"

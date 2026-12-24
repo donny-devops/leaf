@@ -102,7 +102,10 @@ N8N_ENCRYPTION_KEY=x docker compose config -q   # compose file is valid
 `leaf-core` refuses every authenticated request when `LEAF_API_TOKEN` is unset
 (fail closed). The compose file sets it to `demo-token` unless you override it in `.env`.
 `N8N_ENCRYPTION_KEY` has no default: `./scripts/up.sh` writes a random one to `.env`
-on first run; if you call `docker compose` directly, set it yourself (see `.env.example`).
+(mode 600) on first run; if you call `docker compose` directly, set it yourself (see
+`.env.example`). If an older build already created the n8n volume, `up.sh` stops rather
+than replace the key that volume was encrypted with; `./scripts/demo.sh reset` starts
+fresh (it deletes the stored n8n workflows and credentials, which the demo re-seeds).
 Both service images run as a non-root user; if you have volumes from an older build,
 run `./scripts/demo.sh reset` once so `/data` and `/workspace` get the new ownership.
 

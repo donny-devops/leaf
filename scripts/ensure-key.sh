@@ -31,7 +31,7 @@ if [[ -z "${N8N_ENCRYPTION_KEY:-}" ]] && ! _leaf_key_in_env; then
      - set N8N_ENCRYPTION_KEY in .env to the key that volume was created with
 MSG
     unset _leaf_project
-    return 1 2>/dev/null || exit 1
+    return 1  # always sourced: stops the calling script under set -e
   fi
   unset _leaf_project
 

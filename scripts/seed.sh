@@ -16,7 +16,7 @@ trap 'rm -f "$COOKIES"' EXIT
 
 list_workflows() { MSYS2_ARG_CONV_EXCL="*" docker compose exec -T n8n n8n list:workflow 2>/dev/null; }
 
-if list_workflows | grep -q "LEAF Loop"; then
+if grep -q "LEAF Loop" <<<"$(list_workflows)"; then
   echo "workflow already imported — skipping import"
 else
   echo "importing workflow..."

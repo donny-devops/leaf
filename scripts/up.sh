@@ -3,19 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# n8n's encryption key has no built-in default; create a random one once and
-# keep it in .env (gitignored) so stored n8n credentials stay readable.
-if [[ -z "${N8N_ENCRYPTION_KEY:-}" ]] && ! grep -qsE '^N8N_ENCRYPTION_KEY=.+' .env; then
-  echo "generating N8N_ENCRYPTION_KEY in .env"
-  key_line="N8N_ENCRYPTION_KEY=$(openssl rand -hex 32)"
-  if grep -qs '^N8N_ENCRYPTION_KEY=$' .env; then
-    # .env copied from .env.example: fill in the empty entry.
-    sed -i.bak "s/^N8N_ENCRYPTION_KEY=\$/${key_line}/" .env && rm -f .env.bak
-  else
-    if [[ -s .env && -n "$(tail -c1 .env)" ]]; then echo >> .env; fi
-    echo "$key_line" >> .env
-  fi
-fi
+# Compose needs N8N_ENCRYPTION_KEY before it will parse the file.
+source scripts/ensure-key.sh
 
 docker compose up -d --build
 

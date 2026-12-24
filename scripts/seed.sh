@@ -6,6 +6,7 @@
 # command marks the workflow published but does not register webhooks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/ensure-key.sh  # compose cannot parse the file without the key
 
 N8N_URL="${N8N_URL:-http://localhost:5678}"
 OWNER_EMAIL="${N8N_OWNER_EMAIL:-demo@leaf.local}"

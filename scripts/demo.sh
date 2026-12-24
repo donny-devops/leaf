@@ -2,6 +2,7 @@
 # LEAF demo driver — runs the four safeguard scenarios against the live stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/ensure-key.sh  # compose cannot parse the file without the key
 
 LEAF_CORE="${LEAF_CORE:-http://localhost:8000}"
 TOKEN="${LEAF_API_TOKEN:-demo-token}"

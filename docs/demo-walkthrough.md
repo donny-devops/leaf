@@ -48,7 +48,7 @@ node. Nothing has touched the workspace.
 ```
 
 The approval minted a one-shot grant; the re-fired webhook carried the `gate_token`,
-the execute gate consumed the grant, the executor bumped `express` to `4.19.2`, the
+the execute gate consumed the grant, the executor bumped `express` to `4.22.0`, the
 verifier (a different identity) passed it, and the result was committed.
 
 ## 2. Verifier rejection — rollback + cooldown

@@ -1,0 +1,25 @@
+# This workflow triages pull requests and applies a label based on the
+# paths that are modified in the pull request.
+#
+# Configuration lives in .github/labeler.yml. For more information, see:
+# https://github.com/actions/labeler
+#
+# pull_request_target is required here: the labeler needs a write-capable
+# token to label PRs from forks. This is the safe pattern for that event -
+# the workflow never checks out or executes PR code; it only reads the
+# PR's changed paths through the API.
+
+name: Labeler
+on: [pull_request_target]
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+    - uses: actions/labeler@ac9175f8a1f3625fd0d4fb234536d26811351594 # v4
+      with:
+        repo-token: "${{ secrets.GITHUB_TOKEN }}"

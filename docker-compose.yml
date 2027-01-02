@@ -33,10 +33,12 @@ services:
       retries: 12
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:latest
+    image: docker.n8n.io/n8nio/n8n:3.4.2  # pinned; Dependabot (docker-compose) proposes bumps
     environment:
       N8N_SECURE_COOKIE: "false"
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-leaf-demo-encryption-key-change-me}
+      # Encrypts credentials stored in n8n. No default: a key committed here would be
+      # public. scripts/up.sh writes a random one to .env on first run.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY (see .env.example)}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       LEAF_CORE_URL: http://leaf-core:8000
       LEAF_API_TOKEN: ${LEAF_API_TOKEN:-demo-token}

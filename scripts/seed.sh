@@ -6,6 +6,7 @@
 # command marks the workflow published but does not register webhooks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/ensure-key.sh  # compose cannot parse the file without the key
 
 N8N_URL="${N8N_URL:-http://localhost:5678}"
 OWNER_EMAIL="${N8N_OWNER_EMAIL:-demo@leaf.local}"
@@ -15,7 +16,7 @@ trap 'rm -f "$COOKIES"' EXIT
 
 list_workflows() { MSYS2_ARG_CONV_EXCL="*" docker compose exec -T n8n n8n list:workflow 2>/dev/null; }
 
-if list_workflows | grep -q "LEAF Loop"; then
+if grep -q "LEAF Loop" <<<"$(list_workflows)"; then
   echo "workflow already imported — skipping import"
 else
   echo "importing workflow..."

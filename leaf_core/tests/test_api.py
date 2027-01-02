@@ -138,3 +138,26 @@ def test_audit_log_records_events(client, headers):
     gate(client, headers, "triage", "g15")
     entries = client.get("/audit?tail=10", headers=headers).json()["entries"]
     assert any(e["event"] == "gate" for e in entries)
+
+
+def test_auth_fails_closed_without_configured_token(client, monkeypatch):
+    monkeypatch.delenv("LEAF_API_TOKEN", raising=False)
+    # neither the old hardcoded default nor an empty bearer may get in
+    for value in ("Bearer demo-token", "Bearer ", ""):
+        assert client.get("/state", headers={"Authorization": value}).status_code == 401
+
+
+def test_concurrent_debits_never_exceed_daily_cap(client, headers):
+    """Budget check and debit are one atomic step: racing requests cannot overspend."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import main
+
+    def spend(i: int) -> dict:
+        return main.debit(main.DebitRequest(loop=LOOP, tokens=7000, idempotency_key=f"race-{i}"))
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(spend, range(32)))
+    granted = sum(1 for r in results if r["ok"])
+    assert granted == 60000 // 7000
+    assert client.get("/state", headers=headers).json()["spent_today"] == granted * 7000

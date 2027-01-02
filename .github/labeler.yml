@@ -1,0 +1,26 @@
+# Labeler configuration for actions/labeler (used by .github/workflows/leaf-label.yml)
+# Each key is a label applied when a PR changes a matching path.
+
+core:
+  - leaf_core/**/*
+
+agents:
+  - agents/**/*
+
+demo:
+  - demo-workspace/**/*
+
+docs:
+  - docs/**/*
+
+automation:
+  - n8n/**/*
+  - make/**/*
+
+ci:
+  - .github/**/*
+
+infrastructure:
+  - docker-compose.yml
+  - config/**/*
+  - scripts/**/*

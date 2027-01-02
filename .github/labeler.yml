@@ -12,7 +12,6 @@ demo:
 
 docs:
   - docs/**/*
-  - '**/*.md'
 
 automation:
   - n8n/**/*
